@@ -1,0 +1,25 @@
+# System & IDE
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+*:Zone.Identifier
+
+# Python & Env
+__pycache__/
+*.py[cod]
+image_detection_pneumonia_env/
+venv/
+.env
+
+# Project Assets (Large files)
+datas/
+modèles/
+*.pth
+*.zip
+
+# Notebooks
+.ipynb_checkpoints/
+.venv/
+pneumonia_results/
+*.pyc
