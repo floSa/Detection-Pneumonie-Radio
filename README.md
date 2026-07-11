@@ -10,6 +10,16 @@ Le modèle repose sur une architecture **EfficientNet-B4** entraînée via Trans
 
 ---
 
+## 📚 Documentation
+
+| Document | Contenu |
+|---|---|
+| [DOCUMENTATION.md](DOCUMENTATION.md) | Doc technique complète : problème médical, données, architecture, protocole, métriques, **limites cliniques** |
+| [pneumonia_detection_report.md](pneumonia_detection_report.md) | Rapport narratif (justifications médicales détaillées) |
+| [dataset_info.md](dataset_info.md) | Obtention et préparation du dataset Chest X-Ray |
+
+---
+
 ## 📸 Aperçu de l'Application
 
 ##### Page 1 Tableau de bord du modèle entrainé
@@ -102,5 +112,38 @@ Le modèle sépare l'entraînement en deux phases :
 2.  **Phase 2 (Fine-Tuning)** : Ajustement fin de tout le réseau à faible taux d'apprentissage.
 
 **Objectif Prioritaire : LE RAPPEL (Recall)**
-En médecine, il est plus grave de rater un malade (Faux Négatif) que d'alerter un patient sain (Faux Positif). Notre seuil de décision et nos poids de classes sont ajustés pour favoriser la sensibilité du modèle.
+En médecine, il est plus grave de rater un malade (Faux Négatif) que d'alerter un patient sain (Faux Positif). Nos poids de classes (`pos_weight`) sont ajustés pour favoriser la sensibilité du modèle.
+
+> ⚠️ **À noter** : le biais vers le rappel provient de `pos_weight` ; le **seuil de décision reste fixé à 0,5** dans le code. Un réglage explicite du seuil n'est pas implémenté (voir [DOCUMENTATION.md §8](DOCUMENTATION.md)).
+
+### ⚙️ Hyperparamètres clés
+
+Valeurs lues dans [`train_pneumonia_pytorch.py`](train_pneumonia_pytorch.py) et [`artefacts_pneumonia.py`](artefacts_pneumonia.py).
+
+| Paramètre | Valeur |
+|---|---|
+| Résolution d'entrée | **380×380** |
+| Batch size | **16** |
+| Époques | **20** (Phase 1) + **10** (Phase 2) |
+| Optimiseur | Adam, LR **1e-4** puis **1e-5** |
+| Perte | `BCEWithLogitsLoss(pos_weight)` |
+| Régularisation | Early Stopping (patience 5) + `ReduceLROnPlateau` (factor 0.2, patience 3) |
+| Mixed Precision | AMP (`autocast` + `GradScaler`) |
+| Seed | 42 |
+
+> Détail du protocole et des choix : [DOCUMENTATION.md](DOCUMENTATION.md).
+
+---
+
+## 📄 Licences & composants
+
+| Composant | Rôle | Licence |
+|---|---|---|
+| PyTorch / torchvision | Deep learning + EfficientNet-B4 | BSD-3-Clause |
+| scikit-learn | Métriques (recall, ROC/AUC) | BSD-3-Clause |
+| matplotlib / seaborn | Graphiques | matplotlib / BSD-3-Clause |
+| Streamlit | Interface web | Apache-2.0 |
+| Pillow / NumPy / tqdm | Images / calcul / progression | HPND / BSD / MPL-2.0 |
+| Dataset Chest X-Ray (Pneumonia) | Données | CC BY 4.0 (Mendeley) — *à confirmer* |
+| **Ce projet** | Code | MIT — Copyright (c) 2026 floSa |
 
