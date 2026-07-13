@@ -58,7 +58,7 @@ and Children's Medical Center). Détail d'obtention et d'arborescence :
 - **Déséquilibre** : traité par **perte pondérée** (voir §5), et non par
   ré-échantillonnage.
 
-> ⚠️ **Limite de données** : le split `val` ne contient que **16 images**. Une
+> **Limite de données** : le split `val` ne contient que **16 images**. Une
 > validation aussi petite rend les signaux d'early stopping et de scheduler **très
 > bruités** (voir §8).
 
@@ -159,7 +159,7 @@ Deux points d'entrée exploitent le modèle sauvegardé (`modèles/*.pth`) :
 Pipeline d'inférence web : conversion RGB → `Resize(380)` → `ToTensor` → `Normalize` →
 `sigmoid(logit)` → seuil 0,5 → carte de résultat (probabilité + niveau de confiance).
 
-> ⚠️ **Incohérence lue dans le code** : l'application web normalise avec les
+> **Incohérence lue dans le code** : l'application web normalise avec les
 > **statistiques ImageNet** (`NORM_MEAN = [0.485, 0.456, 0.406]`,
 > `NORM_STD = [0.229, 0.224, 0.225]`,
 > [`2_🩺_Test_Images.py:20`](streamlit_app/pages/2_🩺_Test_Images.py)), alors que
@@ -196,7 +196,7 @@ run n'est versionné dans le dépôt.
 
 Lecture honnête, sans survendre :
 
-- **Objectif « rappel » vs seuil réel** ⚠️ : le README et le rapport annoncent un
+- **Objectif « rappel » vs seuil réel** : le README et le rapport annoncent un
   **seuil de décision ajusté** pour maximiser le rappel, mais le code applique un
   **seuil fixe à 0,5** partout. Seul `pos_weight` biaise l'apprentissage vers le
   rappel. Un vrai réglage de seuil (p. ex. sur la courbe ROC / Youden) **n'est pas

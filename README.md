@@ -1,16 +1,18 @@
-# 🫁 Détection de Pneumonie par Deep Learning (IA)
+# Détection de Pneumonie par Deep Learning
 
-![Badge PyTorch](https://img.shields.io/badge/PyTorch-%23EE4C2C.svg?style=for-the-badge&logo=PyTorch&logoColor=white)
-![Badge Streamlit](https://img.shields.io/badge/Streamlit-FF4B4B?style=for-the-badge&logo=Streamlit&logoColor=white)
-![Badge Python](https://img.shields.io/badge/Python-3776AB?style=for-the-badge&logo=python&logoColor=white)
+**Application d'aide au diagnostic médical : un modèle EfficientNet-B4 (PyTorch) classe une radiographie thoracique en `NORMAL` vs `PNEUMONIA`, avec une interface Streamlit pour visualiser les performances et tester une image.**
 
-Ce projet est une application d'Intelligence Artificielle conçue pour **assister le diagnostic médical**. Elle analyse des radiographies thoraciques (Chest X-Ray) pour détecter la présence de foyers infectieux caractéristiques de la **Pneumonie**.
+![Python](https://img.shields.io/badge/Python-3.12-3776AB?logo=python&logoColor=white)
+![uv](https://img.shields.io/badge/uv-package_manager-DE5FE9?logo=uv&logoColor=white)
+![PyTorch](https://img.shields.io/badge/PyTorch-2.4.0-EE4C2C?logo=pytorch&logoColor=white)
+![torchvision](https://img.shields.io/badge/torchvision-0.19.0-EE4C2C?logo=pytorch&logoColor=white)
+![Streamlit](https://img.shields.io/badge/Streamlit-1.28+-FF4B4B?logo=streamlit&logoColor=white)
 
-Le modèle repose sur une architecture **EfficientNet-B4** entraînée via Transfer Learning, optimisée pour minimiser les Faux Négatifs (maximisation du Rappel).
+Le modèle repose sur une architecture **EfficientNet-B4** entraînée en *transfer learning*, optimisée pour minimiser les Faux Négatifs (maximisation du Rappel via `pos_weight`).
 
 ---
 
-## 📚 Documentation
+## Documentation
 
 | Document | Contenu |
 |---|---|
@@ -20,103 +22,115 @@ Le modèle repose sur une architecture **EfficientNet-B4** entraînée via Trans
 
 ---
 
-## 📸 Aperçu de l'Application
+## Aperçu de l'application
 
-##### Page 1 Tableau de bord du modèle entrainé
+##### Page 1 — Tableau de bord du modèle entraîné
 ![Modèle et Performances](datas/pneumonie_app_01.png)
-*Visualisation des courbes d'apprentissage, matrice de confusion et rapport d'évaluation.*
+*Courbes d'apprentissage, matrice de confusion et rapport d'évaluation.*
 
-##### Page 2 Test et Diagnostic
+##### Page 2 — Test et diagnostic
 ![Test Images](datas/pneumonie_app_02.png)
-*Interface de test permettant de charger une radiographie et d'obtenir un diagnostic instantané.*
+*Chargement d'une radiographie et diagnostic instantané.*
+
+> Les captures vivent dans `datas/` (dossier non versionné) : elles ne s'affichent qu'en local.
 
 ---
 
-## 🏗️ Architecture du Projet
+## Architecture
 
-Le projet a été restructuré pour être modulaire et facile à maintenir :
+Projet modulaire : un moteur d'entraînement PyTorch en ligne de commande, une librairie d'artefacts (modèle + visualisations), et une application Streamlit multi-pages pour l'exploration et l'inférence.
 
-```bash
-image_detection_pneumonia/
-│
-├── streamlit_app/             # 🌐 APPLICATION WEB
-│   ├── Home.py                # Point d'entrée (Accueil)
-│   └── pages/                 # Pages de l'application
-│       ├── 1_📊_Modèle_et_Performances.py
-│       └── 2_🩺_Test_Images.py
-│
-├── train_pneumonia_pytorch.py # 🧠 MOTEUR D'ENTRAÎNEMENT (Script principal)
-├── artefacts_pneumonia.py     # 🎨 VISUALISATION & SAUVEGARDES (Librairie)
-│
-├── datas/                     # 📂 DONNÉES (Non versionné)
-│   └── chest_xray/            # (train/val/test)
-│
-├── modèles/                   # 💾 POIDS DES MODÈLES (.pth)
-└── pneumonia_results/         # 📈 RAPPORTS & GRAPHIQUES (Par date)
+```mermaid
+flowchart LR
+  subgraph Donnees
+    ds[(datas/chest_xray<br/>train/val/test)]
+  end
+  subgraph Entrainement
+    train[train_pneumonia_pytorch.py] -->|EfficientNet-B4 + tete custom| art[artefacts_pneumonia.py]
+    ds --> train
+    art -->|.pth| mdl[(modeles/)]
+    art -->|plots + rapport| res[(pneumonia_results/)]
+  end
+  subgraph Application
+    app[streamlit_app/Home.py] --> mdl
+    app --> res
+  end
 ```
 
+```text
+image_detection_pneumonia/
+├── streamlit_app/                 # Application web
+│   ├── Home.py                    # Point d'entrée (accueil)
+│   └── pages/                     # Pages de l'application
+│       ├── 1_📊_Modèle_et_Performances.py
+│       └── 2_🩺_Test_Images.py
+├── train_pneumonia_pytorch.py     # Moteur d'entraînement (script principal)
+├── artefacts_pneumonia.py         # Création du modèle, visualisations, sauvegardes
+├── main.py                        # Point d'entrée minimal du package
+├── pneumonia_detection_colab.ipynb# Variante d'entraînement Colab
+├── datas/                         # Données (non versionné)
+│   └── chest_xray/                # train / val / test
+├── modèles/                       # Poids des modèles (.pth) — non versionné
+└── pneumonia_results/             # Rapports & graphiques par date — non versionné
+```
+
+> Détails et décisions techniques : [DOCUMENTATION.md](DOCUMENTATION.md).
+
 ---
 
-## ⚡ Installation
+## Démarrage
 
-### 1. Pré-requis
-*   Python 3.9+ (Sur Ubuntu/WSL : `sudo apt install python3-venv`)
-*   WSL2 (Windows Subsystem for Linux) ou Linux natif.
-*   Carte Graphique NVIDIA recommandée (CUDA activé) pour l'entraînement.
+**Prérequis**
+- Python **3.12** (voir [`.python-version`](.python-version)) — sur Ubuntu/WSL : `sudo apt install python3-venv`
+- WSL2 ou Linux natif
+- Carte graphique NVIDIA (CUDA) recommandée pour l'entraînement ; les wheels PyTorch visent CUDA 12.1 (voir [`requirements.txt`](requirements.txt))
+- Le dataset Chest X-Ray placé dans `datas/chest_xray/` (voir [dataset_info.md](dataset_info.md))
 
-### 2. Cloner et Configurer l'environnement
+**Installation avec uv** (recommandé — le dépôt fournit `pyproject.toml` et `uv.lock`)
 
 ```bash
+uv sync
+```
 
-uv init
-uv venv img_pneuno_detection_env --python 3.12
-img_pneuno_detection_env\Scripts\activate
-uv add -r requirements.txt
+**Alternative avec pip / venv**
 
-# Création de l'environnement virtuel
+```bash
 python3 -m venv image_detection_pneumonia_env
-
-# Activation (Linux/WSL)
 source image_detection_pneumonia_env/bin/activate
-
-# Installation des dépendances
 pip install -r requirements.txt
 ```
 
 ---
 
-## 🚀 Utilisation
+## Utilisation
 
-### 🌐 Lancer l'Application Web (Streamlit)
-C'est la méthode recommandée pour visualiser les performances et tester le modèle.
+**Lancer l'application web (Streamlit)** — méthode recommandée pour visualiser les performances et tester le modèle :
 
 ```bash
 streamlit run streamlit_app/Home.py
 ```
-*L'application s'ouvrira automatiquement dans votre navigateur.*
 
-### 🧠 Lancer un Entraînement (Ligne de Commande)
-Si vous préférez entraîner sans interface graphique :
+**Lancer un entraînement (ligne de commande)** :
 
 ```bash
 python train_pneumonia_pytorch.py
 ```
-*Le script va générer un nouveau modèle dans `modèles/` et les graphiques dans `pneumonia_results/`.*
+
+Le script génère un modèle dans `modèles/` et les graphiques + rapport dans `pneumonia_results/<date>/`.
 
 ---
 
-## 📊 Performance et Métriques
+## Performance et métriques
 
-Le modèle sépare l'entraînement en deux phases :
-1.  **Phase 1 (Frozen)** : Adaptation du classifieur uniquement.
-2.  **Phase 2 (Fine-Tuning)** : Ajustement fin de tout le réseau à faible taux d'apprentissage.
+Entraînement en **deux phases** :
+1. **Phase 1 (backbone gelé)** : adaptation de la tête de classification seule.
+2. **Phase 2 (fine-tuning)** : ajustement fin de tout le réseau à faible taux d'apprentissage.
 
-**Objectif Prioritaire : LE RAPPEL (Recall)**
-En médecine, il est plus grave de rater un malade (Faux Négatif) que d'alerter un patient sain (Faux Positif). Nos poids de classes (`pos_weight`) sont ajustés pour favoriser la sensibilité du modèle.
+**Objectif prioritaire : le Rappel (Recall).** En médecine, rater un malade (Faux Négatif) est plus grave qu'alerter un patient sain (Faux Positif). Le poids de classe `pos_weight` est ajusté pour favoriser la sensibilité.
 
-> ⚠️ **À noter** : le biais vers le rappel provient de `pos_weight` ; le **seuil de décision reste fixé à 0,5** dans le code. Un réglage explicite du seuil n'est pas implémenté (voir [DOCUMENTATION.md §8](DOCUMENTATION.md)).
+> **À noter** : le biais vers le rappel provient de `pos_weight` ; le **seuil de décision reste fixé à 0,5** dans le code. Un réglage explicite du seuil n'est pas implémenté (voir [DOCUMENTATION.md §8](DOCUMENTATION.md)).
 
-### ⚙️ Hyperparamètres clés
+### Hyperparamètres clés
 
 Valeurs lues dans [`train_pneumonia_pytorch.py`](train_pneumonia_pytorch.py) et [`artefacts_pneumonia.py`](artefacts_pneumonia.py).
 
@@ -131,11 +145,11 @@ Valeurs lues dans [`train_pneumonia_pytorch.py`](train_pneumonia_pytorch.py) et 
 | Mixed Precision | AMP (`autocast` + `GradScaler`) |
 | Seed | 42 |
 
-> Détail du protocole et des choix : [DOCUMENTATION.md](DOCUMENTATION.md).
+> Protocole et choix détaillés : [DOCUMENTATION.md](DOCUMENTATION.md).
 
 ---
 
-## 📄 Licences & composants
+## Licences & composants
 
 | Composant | Rôle | Licence |
 |---|---|---|
@@ -146,4 +160,3 @@ Valeurs lues dans [`train_pneumonia_pytorch.py`](train_pneumonia_pytorch.py) et 
 | Pillow / NumPy / tqdm | Images / calcul / progression | HPND / BSD / MPL-2.0 |
 | Dataset Chest X-Ray (Pneumonia) | Données | CC BY 4.0 (Mendeley) — *à confirmer* |
 | **Ce projet** | Code | MIT — Copyright (c) 2026 floSa |
-
