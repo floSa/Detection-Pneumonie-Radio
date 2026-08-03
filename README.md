@@ -4,9 +4,9 @@
 
 ![Python](https://img.shields.io/badge/Python-3.12-3776AB?logo=python&logoColor=white)
 ![uv](https://img.shields.io/badge/uv-package_manager-DE5FE9?logo=uv&logoColor=white)
-![PyTorch](https://img.shields.io/badge/PyTorch-2.4.0-EE4C2C?logo=pytorch&logoColor=white)
-![torchvision](https://img.shields.io/badge/torchvision-0.19.0-EE4C2C?logo=pytorch&logoColor=white)
-![Streamlit](https://img.shields.io/badge/Streamlit-1.28+-FF4B4B?logo=streamlit&logoColor=white)
+![PyTorch](https://img.shields.io/badge/PyTorch-2.13-EE4C2C?logo=pytorch&logoColor=white)
+![torchvision](https://img.shields.io/badge/torchvision-0.28-EE4C2C?logo=pytorch&logoColor=white)
+![Streamlit](https://img.shields.io/badge/Streamlit-1.60-FF4B4B?logo=streamlit&logoColor=white)
 
 Le modèle repose sur une architecture **EfficientNet-B4** entraînée en *transfer learning*, optimisée pour minimiser les Faux Négatifs (maximisation du Rappel via `pos_weight`).
 
@@ -83,7 +83,7 @@ image_detection_pneumonia/
 **Prérequis**
 - Python **3.12** (voir [`.python-version`](.python-version)) — sur Ubuntu/WSL : `sudo apt install python3-venv`
 - WSL2 ou Linux natif
-- Carte graphique NVIDIA (CUDA) recommandée pour l'entraînement ; les wheels PyTorch visent CUDA 12.1 (voir [`requirements.txt`](requirements.txt))
+- Carte graphique NVIDIA (CUDA) recommandée pour l'entraînement ; les wheels PyTorch visent CUDA 13.0 (voir [`requirements.txt`](requirements.txt))
 - Le dataset Chest X-Ray placé dans `datas/chest_xray/` (voir [dataset_info.md](dataset_info.md))
 
 **Installation avec uv** (recommandé — le dépôt fournit `pyproject.toml` et `uv.lock`)
