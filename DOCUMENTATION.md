@@ -283,8 +283,8 @@ Lancement : voir [README.md — Utilisation](README.md#-utilisation).
 
 | Composant | Rôle | Licence |
 |---|---|---|
-| PyTorch (`torch` 2.4.0) | Framework deep learning | BSD-3-Clause |
-| torchvision (0.19.0) | Modèles (EfficientNet-B4), transforms | BSD-3-Clause |
+| PyTorch (`torch` 2.13.0) | Framework deep learning | BSD-3-Clause |
+| torchvision (0.28.0) | Modèles (EfficientNet-B4), transforms | BSD-3-Clause |
 | scikit-learn | Métriques (precision, recall, ROC/AUC) | BSD-3-Clause |
 | matplotlib / seaborn | Graphiques (historique, matrice, ROC) | matplotlib / BSD-3-Clause |
 | NumPy | Calcul numérique | BSD-3-Clause |
