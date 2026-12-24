@@ -1,298 +1,130 @@
-# Documentation technique — Détection de Pneumonie par Deep Learning
+# Documentation technique
 
-Doc technique complète du projet : du problème médical à l'inférence, en passant par
-les données, l'architecture, le protocole d'entraînement et l'analyse critique.
+**Ce n'est pas un outil médical.** Voir [§6](#6-ce-que-le-modèle-peut-prétendre).
 
-Elle **complète** sans les dupliquer :
-- [pneumonia_detection_report.md](pneumonia_detection_report.md) — rapport narratif (justifications médicales détaillées) ;
-- [dataset_info.md](dataset_info.md) — obtention et préparation du dataset ;
-- [README.md](README.md) — vue d'ensemble et démarrage.
+## 1. Données
 
-Toutes les valeurs ci-dessous sont **lues dans le code** ([`train_pneumonia_pytorch.py`](train_pneumonia_pytorch.py),
-[`artefacts_pneumonia.py`](artefacts_pneumonia.py), [`streamlit_app/`](streamlit_app/)).
-Ce qui n'est pas déterminable statiquement (valeurs de métriques calculées à
-l'exécution) est marqué **`<à confirmer>`**.
+Radios thoraciques du Guangzhou Women and Children's Medical Center, publiées par
+[Kermany et al.](https://doi.org/10.1016/j.cell.2018.02.010) : des enfants de 1 à 5 ans d'après
+cet article (non relu ici, l'éditeur refuse l'accès automatique). Licence CC BY 4.0
+([Mendeley Data](https://data.mendeley.com/datasets/rscbjbr9sj/2)). La version Kaggle est
+rangée en trois dossiers :
 
----
-
-## 1. Problème médical
-
-Classer une radiographie thoracique (Chest X-Ray, CXR) en deux catégories :
-**`NORMAL`** (sain) vs **`PNEUMONIA`** (malade). L'outil vise à **assister** — pas à
-remplacer — l'interprétation du radiologue, notamment là où l'accès à l'expertise est
-limité.
-
-| Élément | Valeur |
-|---|---|
-| Type de tâche | Classification binaire d'images |
-| Entrée | Radiographie thoracique (JPEG/PNG), convertie en RGB |
-| Sortie | Probabilité de pneumonie $\in [0,1]$ (sigmoïde sur logit) |
-| Classes | `['NORMAL', 'PNEUMONIA']` (index 0 / 1) |
-
-**Difficulté spécifique** : les opacités pulmonaires (« verre dépoli ») sont parfois
-**subtiles** et peu contrastées ; le jeu est fortement **déséquilibré** (~73 % de
-pneumonies). L'enjeu clinique impose de **minimiser les Faux Négatifs** (rater un
-malade) — voir §8. Détails médicaux : [pneumonia_detection_report.md §1](pneumonia_detection_report.md).
-
----
-
-## 2. Données & préparation
-
-Source : dataset Kaggle / Mendeley *Chest X-Ray Images (Pneumonia)* (Guangzhou Women
-and Children's Medical Center). Détail d'obtention et d'arborescence :
-[dataset_info.md](dataset_info.md).
-
-| Split | Images | Rôle |
-|---|---|---|
-| `train` | 5 216 | Entraînement (déséquilibré ~27 % / ~73 %) |
-| `val` | 16 | Validation (early stopping, scheduler) |
-| `test` | 624 | Évaluation finale isolée |
-| **Total** | **5 856** | ~1,16 Go |
-
-- **Chargement** : `torchvision.datasets.ImageFolder` sur `datas/chest_xray/{train,val,test}`.
-- **Normalisation « sur-mesure »** : à l'entraînement, la moyenne et l'écart-type des
-  pixels sont **recalculés dynamiquement** sur le train (`get_mean_std`,
-  [`train_pneumonia_pytorch.py:33`](train_pneumonia_pytorch.py)) plutôt que d'utiliser
-  les statistiques ImageNet — les rayons X sont monochromes et n'ont pas la même
-  distribution que des photos naturelles.
-- **Déséquilibre** : traité par **perte pondérée** (voir §5), et non par
-  ré-échantillonnage.
-
-> **Limite de données** : le split `val` ne contient que **16 images**. Une
-> validation aussi petite rend les signaux d'early stopping et de scheduler **très
-> bruités** (voir §8).
-
----
-
-## 3. Prétraitement & augmentation
-
-Pipeline `torchvision.transforms` ([`train_pneumonia_pytorch.py:258`](train_pneumonia_pytorch.py)).
-
-| Étape | Train | Val / Test | Justification |
+| Dossier | NORMAL | PNEUMONIA | Total |
 |---|---|---|---|
-| `Resize` | 380×380 | 380×380 | Résolution native d'EfficientNet-B4 ; préserve les opacités fines |
-| `RandomRotation(12)` | ✅ | ❌ | Simule un léger mauvais positionnement, sans angle anatomiquement irréaliste |
-| `ColorJitter(contrast=0.2, brightness=0.1)` | ✅ | ❌ | Robustesse au contraste (signal clé de la pneumonie) et aux capteurs |
-| `RandomHorizontalFlip()` | ✅ | ❌ | Variabilité géométrique |
-| `Normalize(mean, std)` | ✅ (stats calculées) | ✅ (stats calculées) | Accélère la convergence |
+| `train/` | 1 341 | 3 875 | 5 216 |
+| `val/` | 8 | 8 | 16 |
+| `test/` | 234 | 390 | 624 |
 
-**Résolution 380×380 plutôt que 224×224** parce que les opacités subtiles se perdent à
-basse résolution et que 380 est la taille d'entrée native de B4 ; **limite** : coût
-mémoire/temps plus élevé (batch réduit à 16).
+### Un même patient dans deux lots ?
 
----
+Le patient se lit dans le nom du fichier (`person12_virus_34.jpeg`, `IM-0115-0001.jpeg`).
+Vérifié le 24/12/2026 sur les fichiers :
 
-## 4. Architecture du modèle
+- avec la clé (type d'infection, numéro), **aucun patient commun** entre `train/`, `val/` et `test/` ;
+- si le numéro seul désignait un patient (bactérie et virus confondus), 170 numéros seraient
+  communs à `train/` et `test/`, soit 320 des 390 pneumonies de test. Les noms de fichiers ne
+  permettent pas de trancher, et la page Mendeley n'affirme l'indépendance des patients que pour
+  les images de rétine (OCT) du même dépôt ;
+- aucune image identique (empreinte MD5) n'est à cheval sur deux lots. 30 groupes d'images
+  identiques existent à l'intérieur des lots.
 
-**EfficientNet-B4** pré-entraîné ImageNet en *transfer learning*, tête de classification
-remplacée ([`artefacts_pneumonia.py:19`](artefacts_pneumonia.py)).
+`test/` est resté tel quel. Les résultats sont à lire avec cette réserve.
 
-- **Backbone** : `models.efficientnet_b4(weights=EfficientNet_B4_Weights.DEFAULT)`,
-  sortie de features à **1 792 canaux**.
-- **Tête personnalisée** (`nn.Sequential`) :
+## 2. Découpage
 
-```text
-BatchNorm1d(1792)
-Dropout(0.5)
-Linear(1792 → 512) + ReLU
-BatchNorm1d(512)
-Dropout(0.4)
-Linear(512 → 256) + ReLU
-Dropout(0.3)
-Linear(256 → 1)          # logit brut, PAS de sigmoïde ici
-```
+`val/` n'a que 16 images : une erreur y vaut 6 points d'exactitude. Le script réunit
+`train/` et `val/`, puis met de côté **15 % des patients** pour la validation
+([lots.py](lots.py)). Sur le jeu actuel : 4 446 images d'apprentissage, 786 de validation,
+aucun patient commun. Par prudence, bactérie et virus de même numéro restent du même côté.
 
-**Sortie en logit brut plutôt que sigmoïde** parce que la perte `BCEWithLogitsLoss`
-intègre la sigmoïde de façon numériquement stable (log-sum-exp) ; la sigmoïde n'est
-appliquée qu'à l'inférence (`torch.sigmoid`).
+## 3. Prétraitement
 
-**EfficientNet-B4 plutôt que B0** : compound scaling (profondeur/largeur/résolution)
-plus élevé, capable de motifs plus complexes ; **limite** : plus lourd à entraîner.
-Justification médicale complète : [pneumonia_detection_report.md §4](pneumonia_detection_report.md).
-
----
-
-## 5. Protocole d'entraînement
-
-Entraînement en **deux phases** ([`train_pneumonia_pytorch.py:215`](train_pneumonia_pytorch.py)),
-pour ne pas détruire les filtres pré-entraînés par des gradients trop violents
-(*catastrophic forgetting*).
-
-| Hyperparamètre | Phase 1 (Warmup) | Phase 2 (Fine-Tuning) |
+| Étape | Apprentissage | Validation, test, application |
 |---|---|---|
-| Backbone | Gelé (`requires_grad=False`) | Dégelé (`requires_grad=True`) |
-| Couches entraînées | Tête seule | Réseau complet |
-| Optimiseur | Adam, LR = **1e-4** | Adam, LR = **1e-5** |
-| Époques max | **20** | **10** |
+| Redimensionnement 380 x 380 | oui | oui |
+| Rotation jusqu'à 12°, contraste, luminosité, miroir horizontal | oui | non |
+| Normalisation par la moyenne et l'écart-type de l'apprentissage | oui | oui |
 
-**Paramètres communs** :
+La moyenne et l'écart-type sont écrits dans `modèles/<nom>.json`, à côté du modèle, et relus
+par l'application. Sans ce fichier (modèles du 19/01/2026), elle prend 0,4823 et 0,2367.
 
-| Paramètre | Valeur | Source |
-|---|---|---|
-| Taille d'image | 380×380 | `IMG_SIZE` |
-| Taille de batch | 16 | `BATCH_SIZE` |
-| Perte | `BCEWithLogitsLoss(pos_weight)` | classification binaire déséquilibrée |
-| `pos_weight` | `count_normal / count_pneumonia` (calculé) | pénalise plus la classe minoritaire |
-| Mixed Precision | `autocast` + `GradScaler` (AMP) | mémoire GPU (RTX 30xx/40xx) |
-| Early Stopping | patience **5**, restauration des meilleurs poids | `EarlyStopping` |
-| Scheduler | `ReduceLROnPlateau(mode='min', factor=0.2, patience=3)` | sortie de plateau |
-| Seed | 42 (Python / NumPy / PyTorch / cuDNN déterministe) | reproductibilité |
+**Pourquoi c'est important.** L'application utilisait les valeurs ImageNet, différentes pour
+chaque canal : une radio grise devenait légèrement teintée. Sur le modèle du 19/01/2026 et les
+624 radios de test :
 
-**Perte pondérée plutôt que ré-échantillonnage** parce qu'elle est simple et ne
-dupliquerait pas d'images ; **limite** : `pos_weight` biaise vers le rappel mais ne
-garantit pas un rappel maximal (voir §8).
-
-> Fonction de perte, pour un logit $z$ et un label $y \in \{0,1\}$ :
-> $$\mathcal{L} = -\,w_{pos}\, y \log \sigma(z) - (1-y)\log\bigl(1-\sigma(z)\bigr),\quad \sigma(z)=\frac{1}{1+e^{-z}}$$
-
----
-
-## 6. Inférence
-
-Deux points d'entrée exploitent le modèle sauvegardé (`modèles/*.pth`) :
-
-| Contexte | Fichier | Seuil de décision |
-|---|---|---|
-| Application web (diagnostic) | [`streamlit_app/pages/2_🩺_Test_Images.py`](streamlit_app/pages/2_🩺_Test_Images.py) | `proba > 0.5` |
-| Évaluation batch (test) | [`train_pneumonia_pytorch.py:332`](train_pneumonia_pytorch.py) | `p > 0.5` |
-
-Pipeline d'inférence web : conversion RGB → `Resize(380)` → `ToTensor` → `Normalize` →
-`sigmoid(logit)` → seuil 0,5 → carte de résultat (probabilité + niveau de confiance).
-
-> **Incohérence lue dans le code** : l'application web normalise avec les
-> **statistiques ImageNet** (`NORM_MEAN = [0.485, 0.456, 0.406]`,
-> `NORM_STD = [0.229, 0.224, 0.225]`,
-> [`2_🩺_Test_Images.py:20`](streamlit_app/pages/2_🩺_Test_Images.py)), alors que
-> l'entraînement utilise les **statistiques recalculées sur les radios** (§2). Le
-> décalage de normalisation entre entraînement et inférence peut **dégrader les
-> prédictions** de l'app par rapport à l'évaluation `test`. À corriger (voir §11).
-
----
-
-## 7. Métriques & évaluation
-
-Évaluation finale sur le jeu `test` (624 images), rapport généré par
-`save_evaluation_report` ([`artefacts_pneumonia.py:170`](artefacts_pneumonia.py)) :
-`evaluation_report.txt`, `confusion_matrix.png`, `roc_curve.png`, `training_history.png`
-dans `pneumonia_results/<date>/`.
-
-| Métrique | Définition | Enjeu médical |
-|---|---|---|
-| Accuracy | Taux global de bonnes réponses | Trompeuse sur données déséquilibrées |
-| Precision | Parmi les « pneumonie » prédites, part de vrais malades | Limite les fausses alertes |
-| **Recall (sensibilité)** | Parmi les vrais malades, part détectée | **Métrique critique** (Faux Négatifs) |
-| F1-Score | Moyenne harmonique precision/recall | Compromis |
-| AUC | Séparation des classes indépendamment du seuil | Qualité intrinsèque du classifieur |
-
-> $$\text{Recall} = \frac{VP}{VP+FN}, \qquad \text{Precision} = \frac{VP}{VP+FP}, \qquad F_1 = 2\cdot\frac{P\cdot R}{P+R}$$
-
-**Valeurs numériques (accuracy, recall, F1, AUC)** : `<à confirmer>` — calculées à
-l'exécution et écrites dans `pneumonia_results/<date>/evaluation_report.txt` ; aucun
-run n'est versionné dans le dépôt.
-
----
-
-## 8. Analyse critique & limites cliniques
-
-Lecture honnête, sans survendre :
-
-- **Objectif « rappel » vs seuil réel** : le README et le rapport annoncent un
-  **seuil de décision ajusté** pour maximiser le rappel, mais le code applique un
-  **seuil fixe à 0,5** partout. Seul `pos_weight` biaise l'apprentissage vers le
-  rappel. Un vrai réglage de seuil (p. ex. sur la courbe ROC / Youden) **n'est pas
-  implémenté**. → `<à confirmer>` si un réglage manuel a été fait hors code.
-- **Validation minuscule (16 images)** : early stopping et scheduler s'appuient sur une
-  `val_loss` très instable ; le meilleur checkpoint peut être choisi sur du bruit.
-- **Normalisation incohérente à l'inférence web** (§6) : risque de dégradation des
-  prédictions dans l'application par rapport aux métriques `test`.
-- **Biais de population** : dataset pédiatrique (enfants de 1 à 5 ans, Guangzhou). La
-  généralisation à des adultes ou à d'autres appareils/protocoles radiologiques n'est
-  **pas garantie**.
-- **Pas de calibration ni d'explicabilité** : la « confiance » affichée est la
-  probabilité brute (non calibrée) ; aucune carte d'attention (Grad-CAM) n'explique la
-  décision — frein à l'acceptabilité clinique.
-- **Statut réglementaire** : outil de démonstration/assistance, **non certifié**
-  dispositif médical. Aucune décision clinique ne doit reposer dessus seul.
-
----
-
-## 9. Hypothèses & choix délibérés
-
-| Choix | Retenu | Plutôt que | Parce que |
+| Normalisation | Sains reconnus | Malades détectés | AUC |
 |---|---|---|---|
-| Backbone | EfficientNet-B4 | B0 / ResNet | Compound scaling + résolution 380 native |
-| Résolution | 380×380 | 224×224 | Opacités subtiles préservées |
-| Normalisation (train) | Stats recalculées | Stats ImageNet | Radios monochromes |
-| Déséquilibre | `pos_weight` | Oversampling | Simple, sans duplication d'images |
-| Sortie | Logit + `BCEWithLogitsLoss` | Sigmoïde + BCE | Stabilité numérique |
-| Entraînement | 2 phases (freeze → fine-tune) | Fine-tune direct | Évite le *catastrophic forgetting* |
+| Celle de l'entraînement | 206 sur 234 | 361 sur 390 | 0,967 |
+| ImageNet (ancienne application) | **0 sur 234** | 390 sur 390 | 0,439 |
 
----
+L'ancienne application répondait « pneumonie » à toutes les radios saines.
 
-## 10. Pipeline d'exécution
+La rotation reste faible parce qu'une radio est prise droite. Le miroir horizontal place le
+cœur à droite : c'est discutable, et son effet n'a pas été mesuré.
 
-```text
-datas/chest_xray/          (dataset Kaggle, non versionné)
-        │
-        ▼
-get_mean_std()             calcul mean/std sur le train
-        │
-        ▼
-DataLoaders                train (augmenté) / val / test
-        │
-        ▼
-create_model()             EfficientNet-B4 + tête custom
-        │
-        ▼
-Phase 1 (tête, 20 ép.) ──► Phase 2 (réseau complet, 10 ép.)
-        │
-        ▼
-évaluation test (624 img)  + rapports/plots
-        │
-        ▼
-modèles/<date>_pneumonia_model_b4.pth
-pneumonia_results/<date>/{training_history,confusion_matrix,roc_curve}.png + evaluation_report.txt
-        │
-        ▼
-Streamlit : diagnostic sur nouvelle radio
-```
+## 4. Modèle et entraînement
 
-Lancement : voir [README.md — Utilisation](README.md#-utilisation).
+EfficientNet-B4 pré-entraîné sur ImageNet ([artefacts_pneumonia.py](artefacts_pneumonia.py)),
+dont la dernière couche est remplacée par trois couches (1792, 512, 256, 1) avec normalisation
+et abandon de neurones. La sortie est un score brut ; la sigmoïde est appliquée ensuite.
 
-> Note : un notebook [`pneumonia_detection_colab.ipynb`](pneumonia_detection_colab.ipynb)
-> fournit une **variante d'entraînement dans le cloud (Colab)**. Son contenu détaillé
-> n'a pas été ré-audité ici — se référer au script `train_pneumonia_pytorch.py` comme
-> source faisant foi.
-
----
-
-## 11. Améliorations possibles (non implémentées)
-
-| Piste | Bénéfice attendu |
-|---|---|
-| Aligner la normalisation de l'app web sur les stats d'entraînement (ou figer les stats dans le `.pth`) | Corrige l'incohérence du §6 |
-| Réglage explicite du seuil de décision (Youden / cible de rappel) | Rappel réellement maximisé comme annoncé |
-| Grad-CAM sur la radio | Explicabilité, acceptabilité clinique |
-| Validation croisée ou split `val` plus large | Signaux d'early stopping fiables |
-| Calibration des probabilités (Platt / isotonique) | « Confiance » affichée fiable |
-| Test sur données adultes / multi-centres | Vérifier la généralisation |
-
----
-
-## Licences & composants
-
-| Composant | Rôle | Licence |
+| | Phase 1 | Phase 2 |
 |---|---|---|
-| PyTorch (`torch` 2.13.0) | Framework deep learning | BSD-3-Clause |
-| torchvision (0.28.0) | Modèles (EfficientNet-B4), transforms | BSD-3-Clause |
-| scikit-learn | Métriques (precision, recall, ROC/AUC) | BSD-3-Clause |
-| matplotlib / seaborn | Graphiques (historique, matrice, ROC) | matplotlib / BSD-3-Clause |
-| NumPy | Calcul numérique | BSD-3-Clause |
-| Pillow | Lecture d'images | HPND (MIT-like) |
-| Streamlit | Interface web | Apache-2.0 |
-| tqdm | Barres de progression | MPL-2.0 / MIT |
-| Dataset Chest X-Ray (Pneumonia) | Données | CC BY 4.0 (Mendeley) — `<à confirmer>` |
-| Poids EfficientNet-B4 (ImageNet) | Pré-entraînement | BSD-3-Clause (torchvision) |
-| **Ce projet** | Code | MIT — Copyright (c) 2026 floSa |
+| Couches entraînées | tête seule | tout le réseau |
+| Adam, taux d'apprentissage | 1e-4 | 1e-5 |
+| Époques au plus | 20 | 10 |
 
-> Aucun fichier `LICENSE` n'est présent dans le dépôt. En proposer un (MIT) sur demande.
+Lot de 16 images, arrêt anticipé (5 époques sans progrès), taux divisé par 5 après 3 époques
+de stagnation, graine 42 (résultats proches d'un lancement à l'autre, non garantis identiques).
+
+### `pos_weight`
+
+La perte pondère les exemples positifs par `NORMAL / PNEUMONIA`, environ **0,35**. C'est la
+formule [de la documentation PyTorch](https://docs.pytorch.org/docs/stable/generated/torch.nn.BCEWithLogitsLoss.html)
+pour **équilibrer** les classes : les deux pèsent autant. Comme les pneumonies sont
+majoritaires, ce poids inférieur à 1 **baisse la sensibilité** au profit de la précision.
+Il ne « favorise pas le rappel », contrairement à ce que disait l'ancienne documentation.
+[tests/test_pos_weight.py](tests/test_pos_weight.py) le montre sur des nombres fabriqués :
+sensibilité 0,76 avec un poids de 1/3, 0,94 avec un poids de 1.
+
+## 5. Seuil et métriques
+
+Le seuil de décision est **0,5**, dans l'application comme dans l'évaluation. Il n'a jamais
+été choisi. Le choisir demande de fixer d'abord ce qu'on veut (par exemple « manquer au plus
+2 % des malades »), puis de le lire sur la validation, jamais sur le test.
+
+Le rapport d'évaluation donne sensibilité, spécificité, leurs intervalles à 95 %, précision,
+F1, AUC, le nombre de malades manqués et le score d'une réponse constante. Les résultats du
+modèle actuel sont dans le [README](README.md#résultats-mesurés).
+
+La précision (part de vrais malades parmi les alertes) dépend de la proportion de malades :
+ici 62,5 % du test. Dans une population où la maladie est rare, elle serait bien plus basse,
+à sensibilité et spécificité égales.
+
+## 6. Ce que le modèle peut prétendre
+
+Il peut prétendre ceci : **sur ce jeu de test précis**, il distingue les deux dossiers avec les
+résultats du README.
+
+Il ne peut pas prétendre :
+
+- marcher dans un autre hôpital : des réseaux de détection de pneumonie ont fait moins bien
+  hors de leur hôpital dans 3 comparaisons sur 5, et reconnaissaient l'hôpital d'origine de
+  l'image ([Zech et al., 2018](https://doi.org/10.1371/journal.pmed.1002683)) ;
+- marcher chez l'adulte, avec un autre appareil ou sur une photo de cliché ;
+- reconnaître autre chose que ses deux classes, ni montrer où il regarde ;
+- donner une probabilité d'être malade : le score n'est pas calibré ;
+- aider à soigner. Dans l'Union européenne, un logiciel destiné au diagnostic est un
+  dispositif médical soumis au [règlement 2017/745](https://eur-lex.europa.eu/eli/reg/2017/745/oj).
+  Ce projet n'en remplit aucune exigence.
+
+## 7. Pistes non faites
+
+| Piste | Ce qu'elle apporterait |
+|---|---|
+| Réentraîner avec le nouveau découpage | Des résultats obtenus avec une validation utilisable |
+| Régler le seuil sur la validation | Un compromis choisi au lieu de subi |
+| Cartes de chaleur (Grad-CAM) | Voir si le réseau regarde les poumons ou un marqueur du cliché |
+| Calibration | Un score lisible comme une probabilité |
+| Test sur un jeu d'un autre hôpital | La seule mesure de généralisation |
