@@ -24,8 +24,6 @@ l'application le propose en premier, les anciens restent dans la liste.
 
 - Entraîner d'autres graines : sans elles, on ne sait pas quelle part des écarts vient du hasard.
 - Choisir le seuil de décision ([tableau](DOCUMENTATION.md#5-seuil-et-métriques)).
-- La page « Modèle & Performances » n'a pas de rapport pour le nouveau modèle : il n'a pas été
-  copié dans `pneumonia_results/`.
 
 **Première commande** : `uv sync && uv run pytest`
 
