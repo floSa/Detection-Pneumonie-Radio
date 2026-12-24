@@ -11,6 +11,7 @@ PROJECT_ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), '..', '..
 sys.path.append(PROJECT_ROOT)
 
 import artefacts_pneumonia as art
+import avertissement
 
 st.set_page_config(page_title="Test Images", page_icon="🩺", layout="wide")
 
@@ -93,8 +94,9 @@ def predict_image(model, image, reglages):
 
 
 # --- MAIN CONTENT ---
-st.title("🩺 Diagnostic Assisté par IA")
-st.markdown("Téléchargez une radiographie thoracique pour obtenir une analyse instantanée.")
+st.title("🩺 Essai du modèle")
+avertissement.afficher()
+st.markdown("Chargez une radiographie thoracique du jeu de test pour voir la réponse du modèle.")
 
 # Sélecteur de modèle (répliqué ici pour être autonome sur la page)
 available_models = get_available_models()
@@ -116,7 +118,7 @@ else:
         # Affichage image
         image = Image.open(uploaded_file)
         with col_img:
-            st.image(image, caption="Image Patient", width="stretch")
+            st.image(image, caption="Image chargée", width="stretch")
 
         # Bouton Analyser
         with col_res:
@@ -128,34 +130,34 @@ else:
                 model = load_model(model_path)
                 
                 if model:
-                    with st.spinner("Analyse des tissus pulmonaires..."):
+                    with st.spinner("Calcul du modèle..."):
                         # Prédiction
                         probability = predict_image(model, image, art.charger_reglages(model_path))
                         
                         # Logique de seuil
                         is_pneumonia = probability > 0.5
-                        confidence = probability if is_pneumonia else 1 - probability
+                        score = probability if is_pneumonia else 1 - probability
                         
                         time.sleep(0.5) # Petit effet d'attente UX
 
                         if is_pneumonia:
                             st.markdown(f"""
                             <div class="prediction-card pneumonia-case">
-                                <h2>⚠️ PNEUMONIA DÉTECTÉE</h2>
-                                <h1>{confidence:.1%}</h1>
-                                <p>Confiance du modèle</p>
+                                <h2>Réponse du modèle : PNEUMONIA</h2>
+                                <h1>{score:.1%}</h1>
+                                <p>Score du modèle, non calibré</p>
                             </div>
                             """, unsafe_allow_html=True)
-                            st.warning("Cette image présente des caractéristiques typiques d'une pneumonie (opacités). Veuillez consulter un radiologue.")
+                            st.warning("Ce n'est pas un diagnostic : le modèle se trompe et n'explique pas sa réponse.")
                         else:
                             st.markdown(f"""
                             <div class="prediction-card normal-case">
-                                <h2>✅ NORMAL</h2>
-                                <h1>{confidence:.1%}</h1>
-                                <p>Confiance du modèle</p>
+                                <h2>Réponse du modèle : NORMAL</h2>
+                                <h1>{score:.1%}</h1>
+                                <p>Score du modèle, non calibré</p>
                             </div>
                             """, unsafe_allow_html=True)
-                            st.success("Aucune anomalie significative détectée par le modèle.")
+                            st.info("Cela n'écarte ni une pneumonie ni une autre maladie.")
                         
                         st.markdown("---")
                         st.caption(f"Score brut (Probabilité Pneumonie) : {probability:.4f}")

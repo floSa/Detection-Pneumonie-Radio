@@ -5,6 +5,8 @@ import sys
 # Ajout du dossier parent au path pour importer les modules du projet
 sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), '..')))
 
+import avertissement
+
 # Configuration de la page (doit être la première commande Streamlit)
 st.set_page_config(
     page_title="PneumoDetect AI - Accueil",
@@ -15,28 +17,28 @@ st.set_page_config(
 
 def main():
     st.title("🫁 PneumoDetect AI")
-    st.subheader("Assistance au Diagnostic de Pneumonie par Deep Learning")
+    st.subheader("Classer des radios thoraciques par apprentissage profond : un exercice")
+    avertissement.afficher()
     
     col1, col2 = st.columns([2, 1])
     
     with col1:
         st.markdown("""
-        ### 🏥 Contexte Médical & Objectifs
+        ### Ce que fait le modèle
         
-        La pneumonie est une infection respiratoire aiguë affectant les poumons. Elle reste une cause majeure de mortalité, en particulier chez les enfants et les personnes âgées, lorsqu'elle n'est pas détectée à temps.
+        Il range une radio thoracique dans une de deux cases, `NORMAL` ou `PNEUMONIA`. Il ne connaît
+        aucune autre maladie, ne localise rien et répond même si l'image n'est pas une radio.
         
-        Ce projet utilise l'**Intelligence Artificielle (Deep Learning)** pour assister les radiologues dans la détection rapide d'opacités pulmonaires sur des radiographies thoraciques (Chest X-Ray).
+        ### Ce qu'il ne garantit pas
         
-        #### 🎯 Notre Mission : Zéro Faux Négatif
-        En médecine, l'erreur la plus critique est de déclarer un patient "sain" alors qu'il est malade (**Faux Négatif**). Ce retard de diagnostic peut être fatal.
-        
-        Notre IA est donc optimisée pour maximiser le **Rappel (Recall)**, c'est-à-dire sa capacité à ne rater aucun cas positif, même au prix de quelques fausses alertes (qui seront rapidement écartées par le médecin).
+        Il manque des malades et donne des fausses alertes. Le seuil de décision (0,5) n'a pas été
+        réglé, et le score affiché n'est pas calibré : ce n'est pas la probabilité d'être malade.
         """)
         
         st.info("""
         **Comment utiliser cette application ?**
         1. Allez dans **📊 Modèle & Performances** pour voir les statistiques d'entraînement.
-        2. Allez dans **🩺 Test Images** pour uploader une radio et obtenir un pré-diagnostic.
+        2. Allez dans **🩺 Test Images** pour essayer le modèle sur une radio.
         """)
 
     with col2:

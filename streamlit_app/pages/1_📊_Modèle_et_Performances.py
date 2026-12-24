@@ -9,6 +9,7 @@ PROJECT_ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), '..', '..
 sys.path.append(PROJECT_ROOT)
 
 import artefacts_pneumonia as art
+import avertissement
 import train_pneumonia_pytorch as trainer
 
 st.set_page_config(page_title="Modèle & Performances", page_icon="📊", layout="wide")
@@ -72,6 +73,7 @@ if selected_model_name:
 
 # --- MAIN CONTENT ---
 st.title("📊 Tableau de Bord du Modèle")
+avertissement.afficher()
 
 if not current_results_path or not os.path.exists(current_results_path):
     st.info("👋 Bienvenue ! Sélectionnez un modèle dans la barre latérale pour voir ses performances détaillées.")
