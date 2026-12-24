@@ -3,6 +3,7 @@ import numpy as np
 from PIL import Image
 from torchvision import models
 
+import artefacts_pneumonia as art
 import train_pneumonia_pytorch as trainer
 
 
@@ -30,3 +31,7 @@ def test_entrainement_de_bout_en_bout(tmp_path, monkeypatch):
 
     assert list((tmp_path / "modèles").glob("*_pneumonia_model_b4.pth"))
     assert list((tmp_path / "pneumonia_results").glob("*/evaluation_report.txt"))
+    modele = next((tmp_path / "modèles").glob("*_pneumonia_model_b4.pth"))
+    reglages = art.charger_reglages(str(modele))
+    assert reglages["img_size"] == 64
+    assert reglages["mean"] != art.REGLAGES_PAR_DEFAUT["mean"]

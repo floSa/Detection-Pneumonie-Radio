@@ -16,9 +16,6 @@ st.set_page_config(page_title="Test Images", page_icon="🩺", layout="wide")
 
 # --- CONFIG ---
 MODELS_DIR = os.path.join(PROJECT_ROOT, 'modèles')
-IMG_SIZE = 380
-NORM_MEAN = [0.485, 0.456, 0.406] 
-NORM_STD = [0.229, 0.224, 0.225]
 DEVICE = torch.device("cuda" if torch.cuda.is_available() else "cpu")
 
 # --- CSS STYLES ---
@@ -61,7 +58,7 @@ def load_model(model_path):
         
         # Cas 1 : C'est un dictionnaire de poids (state_dict)
         if isinstance(checkpoint, dict):
-            model = art.create_model(DEVICE)
+            model = art.create_model(DEVICE, pretrained=False)
             model.load_state_dict(checkpoint)
         # Cas 2 : C'est l'objet modèle complet
         else:
@@ -74,12 +71,12 @@ def load_model(model_path):
         st.error(f"Erreur lors du chargement du modèle : {e}")
         return None
 
-def predict_image(model, image):
-    """Prétraite et prédit une image."""
+def predict_image(model, image, reglages):
+    """Prétraite comme à l'entraînement, puis prédit."""
     transform = transforms.Compose([
-        transforms.Resize((IMG_SIZE, IMG_SIZE)),
+        transforms.Resize((reglages["img_size"], reglages["img_size"])),
         transforms.ToTensor(),
-        transforms.Normalize(NORM_MEAN, NORM_STD)
+        transforms.Normalize(reglages["mean"], reglages["std"])
     ])
     
     # Adaptation RGB si besoin
@@ -133,7 +130,7 @@ else:
                 if model:
                     with st.spinner("Analyse des tissus pulmonaires..."):
                         # Prédiction
-                        probability = predict_image(model, image)
+                        probability = predict_image(model, image, art.charger_reglages(model_path))
                         
                         # Logique de seuil
                         is_pneumonia = probability > 0.5

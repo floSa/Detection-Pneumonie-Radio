@@ -1,3 +1,4 @@
+import json
 import os
 import matplotlib.pyplot as plt
 import seaborn as sns
@@ -16,13 +17,15 @@ from datetime import datetime
 # GESTION DU MODÈLE (ARCHITECTURE)
 # ==========================================
 
-def create_model(device, num_classes=1):
+def create_model(device, num_classes=1, pretrained=True):
     """
     Charge EfficientNet-B4 pré-entraîné et remplace la tête de classification.
     """
     print("🏗️ Building EfficientNet-B4 model...")
-    # Téléchargement des poids par défaut (ImageNet)
-    model = models.efficientnet_b4(weights=models.EfficientNet_B4_Weights.DEFAULT)
+    # Poids ImageNet (téléchargés au premier usage) pour entraîner ; inutiles
+    # pour l'inférence, où les poids du fichier .pth remplacent tout.
+    weights = models.EfficientNet_B4_Weights.DEFAULT if pretrained else None
+    model = models.efficientnet_b4(weights=weights)
     
     # On gèle (freeze) toute la partie extraction de features
     for param in model.features.parameters():
@@ -46,6 +49,22 @@ def create_model(device, num_classes=1):
     )
     
     return model.to(device)
+
+# Moyenne et écart-type mesurés sur les radios d'apprentissage pour les modèles
+# antérieurs au fichier de réglages (sortie du notebook du 2026-01-19).
+REGLAGES_PAR_DEFAUT = {"img_size": 380, "mean": [0.4823] * 3, "std": [0.2367] * 3}
+
+def chemin_reglages(model_path):
+    """`modèles/x.pth` -> `modèles/x.json`."""
+    return os.path.splitext(model_path)[0] + ".json"
+
+def charger_reglages(model_path):
+    """Prétraitement à appliquer avec ce modèle : le même qu'à son entraînement."""
+    chemin = chemin_reglages(model_path)
+    if not os.path.exists(chemin):
+        return REGLAGES_PAR_DEFAUT
+    with open(chemin, encoding="utf-8") as f:
+        return json.load(f)
 
 def get_current_date_str():
     """Retourne la date du jour formatée YYYY_MM_DD."""

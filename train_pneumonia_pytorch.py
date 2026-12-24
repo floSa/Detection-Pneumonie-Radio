@@ -1,3 +1,4 @@
+import json
 import os
 import random
 import numpy as np
@@ -324,6 +325,10 @@ def main(data_dir='datas/chest_xray', img_size=380, epochs_phase_1=20, epochs_ph
         model, train_loader, val_loader, criterion, optimizer, 
         num_epochs=EPOCHS_PHASE_2, device=DEVICE, save_path=MODEL_SAVE_PATH 
     )
+
+    # Le prétraitement voyage avec le modèle : l'application le relit.
+    with open(art.chemin_reglages(MODEL_SAVE_PATH), 'w', encoding='utf-8') as f:
+        json.dump({"img_size": IMG_SIZE, "mean": norm_mean, "std": norm_std}, f)
 
     # 4. EVALUATION & SAVING
     print("\n📊 Generating Reports...")
