@@ -11,6 +11,7 @@ from datetime import datetime
 
 # Import de nos artefacts pour la visualisation & sauvegarde
 import artefacts_pneumonia as art
+from lots import separer_par_patient
 
 # ==========================================
 # 1. UTILS & REPRODUCTIBILITÉ
@@ -247,10 +248,22 @@ def main(data_dir='datas/chest_xray', img_size=380, epochs_phase_1=20, epochs_ph
     VAL_DIR = os.path.join(DATA_DIR, 'val')
     TEST_DIR = os.path.join(DATA_DIR, 'test')
 
-    # Calcul Mean/Std rapide sur un subset
-    temp_dataset = datasets.ImageFolder(TRAIN_DIR, transform=transforms.Compose([
-        transforms.Resize((IMG_SIZE, IMG_SIZE)), transforms.ToTensor()]))
-    temp_loader = DataLoader(temp_dataset, batch_size=64, num_workers=2)
+    # Le dossier val/ du jeu Kaggle n'a que 16 images : trop peu pour choisir un
+    # modèle. On le réunit à train/ et on en retire 15 % des patients pour valider.
+    # Le jeu test/ reste intact.
+    pool = datasets.ImageFolder(TRAIN_DIR).samples + datasets.ImageFolder(VAL_DIR).samples
+    train_samples, val_samples = separer_par_patient(pool, part_val=0.15, seed=42)
+    print(f"   Apprentissage : {len(train_samples)} images | Validation : {len(val_samples)} images")
+
+    def jeu(samples, transform):
+        dataset = datasets.ImageFolder(TRAIN_DIR, transform=transform)
+        dataset.samples = dataset.imgs = samples
+        dataset.targets = [label for _, label in samples]
+        return dataset
+
+    # Moyenne et écart-type calculés sur les seules images d'apprentissage
+    temp_loader = DataLoader(jeu(train_samples, transforms.Compose([
+        transforms.Resize((IMG_SIZE, IMG_SIZE)), transforms.ToTensor()])), batch_size=64, num_workers=2)
     norm_mean, norm_std = get_mean_std(temp_loader)
     print(f"   Mean: {norm_mean} | Std: {norm_std}")
 
@@ -270,9 +283,9 @@ def main(data_dir='datas/chest_xray', img_size=380, epochs_phase_1=20, epochs_ph
         transforms.Normalize(norm_mean, norm_std)
     ])
 
-    train_loader = DataLoader(datasets.ImageFolder(TRAIN_DIR, transform=train_transforms), 
+    train_loader = DataLoader(jeu(train_samples, train_transforms), 
                               batch_size=BATCH_SIZE, shuffle=True, num_workers=2, pin_memory=True)
-    val_loader = DataLoader(datasets.ImageFolder(VAL_DIR, transform=val_test_transforms), 
+    val_loader = DataLoader(jeu(val_samples, val_test_transforms), 
                             batch_size=BATCH_SIZE, shuffle=False, num_workers=2, pin_memory=True)
     test_loader = DataLoader(datasets.ImageFolder(TEST_DIR, transform=val_test_transforms), 
                              batch_size=BATCH_SIZE, shuffle=False, num_workers=2, pin_memory=True)
