@@ -96,7 +96,7 @@ def train_model(model, train_loader, val_loader, criterion, optimizer, num_epoch
     
     early_stopping = EarlyStopping(patience=5, path=save_path)
     # Réduit le LR si la validation stagne pendant 3 époques
-    scheduler = optim.lr_scheduler.ReduceLROnPlateau(optimizer, mode='min', factor=0.2, patience=3, verbose=True)
+    scheduler = optim.lr_scheduler.ReduceLROnPlateau(optimizer, mode='min', factor=0.2, patience=3)
     
     # Scaler pour le float16 (Mixed Precision)
     scaler = GradScaler()
@@ -212,15 +212,15 @@ def evaluate_loop(model, loader, criterion, device):
 # 4. EXECUTION SCRIPT
 # ==========================================
 
-def main():
-    # CONFIGURATION
-    IMG_SIZE = 380
+def main(data_dir='datas/chest_xray', img_size=380, epochs_phase_1=20, epochs_phase_2=10):
+    # CONFIGURATION (paramètres de main() : utiles aux essais sur de petites données)
+    IMG_SIZE = img_size
     BATCH_SIZE = 16
-    EPOCHS_PHASE_1 = 20
-    EPOCHS_PHASE_2 = 10
+    EPOCHS_PHASE_1 = epochs_phase_1
+    EPOCHS_PHASE_2 = epochs_phase_2
     LEARNING_RATE = 0.0001
     CLASSES = ['NORMAL', 'PNEUMONIA']
-    DATA_DIR = 'datas/chest_xray'
+    DATA_DIR = data_dir
     
     # DATES & CHEMINS
     current_date = art.get_current_date_str()

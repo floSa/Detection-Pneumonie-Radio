@@ -15,3 +15,8 @@ dependencies = [
     "torchvision>=0.24",
     "tqdm>=4.67",
 ]
+
+[dependency-groups]
+dev = [
+    "pytest>=9.2.0",
+]
