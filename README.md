@@ -1,5 +1,7 @@
 # Détection de pneumonie sur radios (exercice)
 
+**En pause depuis le 24/12/2026.** Voir [Pour reprendre](#pour-reprendre).
+
 **Un réseau EfficientNet-B4 (PyTorch) range une radio thoracique en `NORMAL` ou `PNEUMONIA`, avec une petite interface Streamlit pour l'essayer.**
 
 ![Python](https://img.shields.io/badge/Python-3.12-3776AB?logo=python&logoColor=white)
@@ -10,6 +12,34 @@
 > **Ce n'est pas un outil médical.** C'est un exercice d'apprentissage, entraîné sur des radios
 > d'enfants d'un seul hôpital, jamais validé sur d'autres patients ni d'autres appareils.
 > Il ne doit servir à aucune décision de santé.
+
+## Pour reprendre
+
+**Fait** : normalisation de l'application corrigée, validation de 15 % des patients, et un
+modèle réentraîné avec ce découpage, **avec une seule graine (42)**. Il est dans
+`modèles/2026_12_24_pneumonia_model_b4_patients.pth` (et `.json`), à côté des anciens ;
+l'application le propose en premier, les anciens restent dans la liste.
+
+**Reste à faire**
+
+- Entraîner d'autres graines : sans elles, on ne sait pas quelle part des écarts vient du hasard.
+- Choisir le seuil de décision ([tableau](DOCUMENTATION.md#5-seuil-et-métriques)).
+- La page « Modèle & Performances » n'a pas de rapport pour le nouveau modèle : il n'a pas été
+  copié dans `pneumonia_results/`.
+
+**Première commande** : `uv sync && uv run pytest`
+
+**Puis, pour une autre graine** (carte NVIDIA, environ 6,5 Go libres à vérifier avec `nvidia-smi` ;
+ajouter `batch_size=8` s'il en manque) :
+
+```bash
+uv run python -c "import train_pneumonia_pytorch as t; t.main(seed=1)"
+```
+
+Le modèle et le rapport sont nommés d'après la date : **renommer les fichiers de `modèles/` et le
+dossier de `pneumonia_results/` avant de lancer la graine suivante le même jour**, sinon ils sont
+écrasés. La graine 42 a pris 26 minutes sur une RTX 4060 Ti, avec des images réduites d'avance ;
+à partir des originaux, ce sera plus long (non mesuré).
 
 ## Architecture
 
@@ -50,18 +80,26 @@ Prérequis : [uv](https://docs.astral.sh/uv/) ; une carte NVIDIA pour entraîner
 
 ## Résultats mesurés
 
-Modèle du 19/01/2026 (entraîné avec le notebook), 624 radios de `test/`, seuil 0,5,
-recalculé le 24/12/2026 sur CPU :
+Mêmes 624 radios de `test/`, seuil 0,5, mesurés le 24/12/2026. Intervalles à 95 % entre
+parenthèses.
 
-| Mesure | Valeur | Intervalle à 95 % |
+| Mesure | Modèle du 19/01 (notebook) | Modèle du 24/12 (découpage par patient) |
 |---|---|---|
-| Sensibilité (malades détectés) | **92,6 %**, soit 29 manqués sur 390 | 89,5 à 94,8 % |
-| Spécificité (sains reconnus) | **88,0 %**, soit 28 fausses alertes sur 234 | 83,2 à 91,6 % |
-| Exactitude | 90,9 % (répondre toujours `PNEUMONIA` donne déjà 62,5 %) | |
-| AUC | 0,967 | |
+| Malades détectés (sensibilité) | 92,6 % (89,5 à 94,8) | **95,9 %** (93,4 à 97,5) |
+| Malades manqués, sur 390 | 29 | **16** |
+| Sains reconnus (spécificité) | **88,0 %** (83,2 à 91,6) | 79,1 % (73,4 à 83,8) |
+| Fausses alertes, sur 234 | **28** | 49 |
+| Exactitude | 90,9 % | 89,6 % |
+| AUC | 0,967 | 0,964 |
 
-Ces intervalles supposent des images indépendantes. Elles ne le sont pas (plusieurs radios
-par patient) : la vraie incertitude est plus large.
+**Le nouveau modèle n'est pas meilleur : il est réglé autrement.** Au même seuil, il manque moins
+de malades et donne plus de fausses alertes ; l'AUC, qui ne dépend pas du seuil, reste à peu près
+la même. Répondre toujours `PNEUMONIA` donne 62,5 % d'exactitude.
+
+Une seule graine, et d'autres choses ont changé en même temps que le découpage (voir
+[DOCUMENTATION.md](DOCUMENTATION.md#4-modèle-et-entraînement)) : l'écart ne peut pas être
+attribué à une cause. Les intervalles supposent des images indépendantes ; il y en a plusieurs
+par patient, la vraie incertitude est donc plus large.
 
 ## Tests
 
@@ -73,8 +111,9 @@ Ils tournent sur de petites données fabriquées, sans télécharger ni le jeu n
 
 ## Limites connues
 
-- Le modèle actuel a été choisi sur 16 images de validation. Le script corrige ce découpage,
-  mais **aucun modèle n'a encore été réentraîné** avec.
+- Une seule graine entraînée avec le nouveau découpage.
+- La validation ne ressemble pas au test : un seuil choisi sur elle ne donnera pas les mêmes taux
+  sur le test.
 - Le seuil de 0,5 n'a pas été réglé et le score n'est pas calibré.
 - L'application répond à n'importe quelle image, même si ce n'est pas une radio.
 - Le [notebook](pneumonia_detection_colab.ipynb) est conservé comme trace de l'entraînement du

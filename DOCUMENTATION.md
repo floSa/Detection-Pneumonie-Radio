@@ -78,6 +78,23 @@ et abandon de neurones. La sortie est un score brut ; la sigmoïde est appliqué
 Lot de 16 images, arrêt anticipé (5 époques sans progrès), taux divisé par 5 après 3 époques
 de stagnation, graine 42 (résultats proches d'un lancement à l'autre, non garantis identiques).
 
+### Entraînement du 24/12/2026
+
+Une seule graine (42), RTX 4060 Ti, lots de 16, images réduites d'avance à 380 x 380 sans perte
+(mêmes pixels que le redimensionnement du script) : 26 minutes. La phase 1 a fait ses 20 époques,
+la phase 2 s'est arrêtée à la 6e ; le modèle gardé est celui de sa 1re époque (perte de validation
+0,058).
+
+Ce qui le distingue du modèle du 19/01, entraîné avec le notebook :
+
+| | 19/01 | 24/12 |
+|---|---|---|
+| Validation | les 16 images de `val/` | 786 images, 15 % des patients |
+| Images d'apprentissage | 5 216 | 4 446 |
+| Déplacement et zoom aléatoires (`RandomAffine`) | oui | non |
+| Époques au plus en phase 1 | 16 | 20 |
+| PyTorch | 2.5 | 2.13 |
+
 ### `pos_weight`
 
 La perte pondère les exemples positifs par `NORMAL / PNEUMONIA`, environ **0,35**. C'est la
@@ -90,17 +107,39 @@ sensibilité 0,76 avec un poids de 1/3, 0,94 avec un poids de 1.
 
 ## 5. Seuil et métriques
 
-Le seuil de décision est **0,5**, dans l'application comme dans l'évaluation. Il n'a jamais
-été choisi. Le choisir demande de fixer d'abord ce qu'on veut (par exemple « manquer au plus
-2 % des malades »), puis de le lire sur la validation, jamais sur le test.
+Le seuil de décision est **0,5**, dans l'application comme dans l'évaluation. Il n'a pas été
+choisi. Le choisir demande de fixer d'abord ce qu'on veut (par exemple « manquer au plus 2 % des
+malades »), puis de le lire sur la validation, jamais sur le test.
 
-Le rapport d'évaluation donne sensibilité, spécificité, leurs intervalles à 95 %, précision,
-F1, AUC, le nombre de malades manqués et le score d'une réponse constante. Les résultats du
-modèle actuel sont dans le [README](README.md#résultats-mesurés).
+Modèle du 24/12, **sur la validation** (583 radios de malades, 203 de sains) :
 
-La précision (part de vrais malades parmi les alertes) dépend de la proportion de malades :
-ici 62,5 % du test. Dans une population où la maladie est rare, elle serait bien plus basse,
-à sensibilité et spécificité égales.
+| Seuil | Malades manqués | Fausses alertes |
+|---|---|---|
+| 0,05 | 5 (0,9 %) | 36 (17,7 %) |
+| 0,10 | 11 (1,9 %) | 21 (10,3 %) |
+| 0,20 | 19 (3,3 %) | 9 (4,4 %) |
+| 0,30 | 25 (4,3 %) | 8 (3,9 %) |
+| 0,50 | 44 (7,5 %) | 3 (1,5 %) |
+| 0,70 | 65 (11,1 %) | 2 (1,0 %) |
+| 0,90 | 111 (19,0 %) | 0 |
+
+**Attention : ces taux ne se retrouvent pas sur le test.** Au seuil 0,5, la validation donne 7,5 %
+de malades manqués et 1,5 % de fausses alertes ; le test donne 4,1 % et 20,9 %. L'AUC passe de
+0,993 à 0,964. La validation vient des mêmes dossiers que l'apprentissage, et `test/` en diffère.
+Elle a aussi servi à l'arrêt anticipé. Le tableau montre le sens du compromis, pas les taux à
+attendre.
+
+Le rapport d'évaluation donne sensibilité, spécificité, leurs intervalles à 95 %, précision, F1,
+AUC, le nombre de malades manqués et le score d'une réponse constante. La comparaison des deux
+modèles est dans le [README](README.md#résultats-mesurés). Image par image, le nouveau corrige 14
+malades manqués par l'ancien et en manque 1 nouveau ; chez les sains, il corrige 1 fausse alerte
+et en ajoute 22.
+
+La précision (part de vrais malades parmi les alertes) dépend de la proportion de malades : ici
+62,5 % du test. Dans une population où la maladie est rare, elle serait bien plus basse, à
+sensibilité et spécificité égales.
+
+---
 
 ## 6. Ce que le modèle peut prétendre
 
@@ -123,7 +162,8 @@ Il ne peut pas prétendre :
 
 | Piste | Ce qu'elle apporterait |
 |---|---|
-| Réentraîner avec le nouveau découpage | Des résultats obtenus avec une validation utilisable |
+| Entraîner d'autres graines | Savoir quelle part des écarts vient du hasard |
+| Une validation plus proche du test (autre tirage, validation croisée) | Un seuil qui tienne hors de l'apprentissage |
 | Régler le seuil sur la validation | Un compromis choisi au lieu de subi |
 | Cartes de chaleur (Grad-CAM) | Voir si le réseau regarde les poumons ou un marqueur du cliché |
 | Calibration | Un score lisible comme une probabilité |
