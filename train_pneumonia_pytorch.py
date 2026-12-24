@@ -210,6 +210,17 @@ def evaluate_loop(model, loader, criterion, device):
         
     return loss, acc, all_preds, all_labels, all_probs
 
+def poids_positif(targets):
+    """`pos_weight` de la perte : négatifs / positifs, soit ici NORMAL / PNEUMONIA.
+
+    Il multiplie la perte des PNEUMONIA, qui sont majoritaires : il vaut environ
+    0,35 et fait peser les deux classes autant l'une que l'autre. Ce n'est PAS un
+    réglage du rappel : en dessous de 1, il le fait baisser au profit de la
+    précision (documentation de BCEWithLogitsLoss). Le compromis entre patients
+    manqués et fausses alertes se règle avec le seuil de décision.
+    """
+    return targets.count(0) / targets.count(1)
+
 # ==========================================
 # 4. EXECUTION SCRIPT
 # ==========================================
@@ -291,11 +302,8 @@ def main(data_dir='datas/chest_xray', img_size=380, epochs_phase_1=20, epochs_ph
     test_loader = DataLoader(datasets.ImageFolder(TEST_DIR, transform=val_test_transforms), 
                              batch_size=BATCH_SIZE, shuffle=False, num_workers=2, pin_memory=True)
 
-    # Poids pour imbalanced dataset
-    targets = train_loader.dataset.targets
-    count_normal = targets.count(0)
-    count_pneumonia = targets.count(1)
-    pos_weight = torch.tensor([count_normal / count_pneumonia]).to(DEVICE)
+    # Équilibrage des classes (voir poids_positif)
+    pos_weight = torch.tensor([poids_positif(train_loader.dataset.targets)]).to(DEVICE)
     print(f"⚖️ Pos Weight: {pos_weight.item():.2f}")
 
     # 2. MODEL SETUP & PHASE 1
