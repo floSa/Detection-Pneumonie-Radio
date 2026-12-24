@@ -1,4 +1,5 @@
 import json
+import math
 import os
 import matplotlib.pyplot as plt
 import seaborn as sns
@@ -186,6 +187,15 @@ def plot_roc_curve(y_true, y_probs, save_dir=None, display=False):
         
     return fig, roc_auc
 
+def intervalle_wilson(succes, total, z=1.96):
+    """Intervalle de confiance à 95 % d'une proportion (méthode de Wilson)."""
+    if total == 0:
+        return 0.0, 1.0
+    p = succes / total
+    centre = p + z * z / (2 * total)
+    marge = z * math.sqrt(p * (1 - p) / total + z * z / (4 * total * total))
+    return (centre - marge) / (1 + z * z / total), (centre + marge) / (1 + z * z / total)
+
 def save_evaluation_report(y_true, y_pred, y_probs, classes, save_dir, filename=None):
     """
     Génère un rapport complet (TXT + PNGs) en appelant les fonctions de plot.
@@ -207,6 +217,12 @@ def save_evaluation_report(y_true, y_pred, y_probs, classes, save_dir, filename=
     rec = recall_score(y_true, y_pred)
     f1 = f1_score(y_true, y_pred)
     
+    tn, fp, fn, tp = confusion_matrix(y_true, y_pred, labels=[0, 1]).ravel()
+    specificite = tn / (tn + fp) if tn + fp else 0.0
+    sens_bas, sens_haut = intervalle_wilson(tp, tp + fn)
+    spec_bas, spec_haut = intervalle_wilson(tn, tn + fp)
+    triviale = (tp + fn) / (tn + fp + fn + tp)
+
     # --- 3. Sauvegarde rapport texte ---
     report_path = os.path.join(save_dir, filename)
     with open(report_path, 'w') as f:
@@ -216,9 +232,15 @@ def save_evaluation_report(y_true, y_pred, y_probs, classes, save_dir, filename=
         f.write(f"Date:      {get_current_date_str()}\n")
         f.write(f"Accuracy:  {acc:.4f}\n")
         f.write(f"Precision: {prec:.4f}\n")
-        f.write(f"Recall:    {rec:.4f} (CRITICAL METRIC)\n")
+        f.write(f"Recall:    {rec:.4f} (sensibilité, IC 95 % {sens_bas:.3f}-{sens_haut:.3f})\n")
+        f.write(f"Specificity: {specificite:.4f} (IC 95 % {spec_bas:.3f}-{spec_haut:.3f})\n")
         f.write(f"F1-Score:  {f1:.4f}\n")
         f.write(f"AUC:       {roc_auc:.4f}\n\n")
+        f.write(f"Malades manqués : {fn} sur {tp + fn} | Fausses alertes : {fp} sur {tn + fp}\n")
+        f.write(f"Repère : répondre toujours PNEUMONIA donne {triviale:.4f} d'accuracy.\n")
+        f.write("Seuil de décision : 0,5, non réglé sur la validation.\n")
+        f.write("Intervalles calculés image par image (plusieurs par patient) : optimistes.\n")
+        f.write("Ce n'est pas un outil médical.\n\n")
         f.write("CLASSIFICATION REPORT\n")
         f.write("-" * 40 + "\n")
         f.write(classification_report(y_true, y_pred, target_names=classes))
