@@ -225,10 +225,11 @@ def poids_positif(targets):
 # 4. EXECUTION SCRIPT
 # ==========================================
 
-def main(data_dir='datas/chest_xray', img_size=380, epochs_phase_1=20, epochs_phase_2=10):
-    # CONFIGURATION (paramètres de main() : utiles aux essais sur de petites données)
+def main(data_dir='datas/chest_xray', img_size=380, epochs_phase_1=20, epochs_phase_2=10,
+         seed=42, batch_size=16, num_workers=2):
+    # CONFIGURATION (paramètres de main() : essais, autres graines, carte partagée)
     IMG_SIZE = img_size
-    BATCH_SIZE = 16
+    BATCH_SIZE = batch_size
     EPOCHS_PHASE_1 = epochs_phase_1
     EPOCHS_PHASE_2 = epochs_phase_2
     LEARNING_RATE = 0.0001
@@ -252,7 +253,7 @@ def main(data_dir='datas/chest_xray', img_size=380, epochs_phase_1=20, epochs_ph
     print(f"📁 Saving models to: {MODELS_ROOT}")
     print(f"📊 Saving results to: {RESULTS_DIR}")
 
-    set_seed(42)
+    set_seed(seed)
 
     # 1. DATA LOADING
     print("⏳ Loading Data...")
@@ -296,11 +297,11 @@ def main(data_dir='datas/chest_xray', img_size=380, epochs_phase_1=20, epochs_ph
     ])
 
     train_loader = DataLoader(jeu(train_samples, train_transforms), 
-                              batch_size=BATCH_SIZE, shuffle=True, num_workers=2, pin_memory=True)
+                              batch_size=BATCH_SIZE, shuffle=True, num_workers=num_workers, pin_memory=True)
     val_loader = DataLoader(jeu(val_samples, val_test_transforms), 
-                            batch_size=BATCH_SIZE, shuffle=False, num_workers=2, pin_memory=True)
+                            batch_size=BATCH_SIZE, shuffle=False, num_workers=num_workers, pin_memory=True)
     test_loader = DataLoader(datasets.ImageFolder(TEST_DIR, transform=val_test_transforms), 
-                             batch_size=BATCH_SIZE, shuffle=False, num_workers=2, pin_memory=True)
+                             batch_size=BATCH_SIZE, shuffle=False, num_workers=num_workers, pin_memory=True)
 
     # Équilibrage des classes (voir poids_positif)
     pos_weight = torch.tensor([poids_positif(train_loader.dataset.targets)]).to(DEVICE)
